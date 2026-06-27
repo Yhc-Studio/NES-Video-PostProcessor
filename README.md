@@ -1,105 +1,76 @@
-# NES Video Post Processor v0.3
+# NES 视频后期处理器 v0.5.1
 
-FCEUX 无损 AVI 的离线后处理工具。FCEUX 负责录制低分辨率、无损原始视频；本工具负责 PAL / NTSC 风格处理、单帧预览、点采样输出和 FFmpeg 编码。
+面向 FCEUX 等模拟器录制文件的 Windows 后期处理工具。它将模拟器录制的无损/近无损小尺寸视频作为输入，在离线阶段应用 NES 风格视频滤镜、像素缩放与 FFmpeg 编码导出。
 
-## v0.3 新增
+## v0.5.1 主要功能
 
-- 预览区由 **Original / Filtered / Final** 三栏改为两栏：**Original / Final output**。
-- 新增动态 FFmpeg 编码器扫描。工具从所选 FFmpeg 的 `-encoders` 输出中寻找可用编码器，不把某个显卡厂商编码器硬编码为必然可用。
-- 视频编码器支持：
-  - CPU：H.264 / AVC、HEVC / H.265、AV1（优先 SVT-AV1）。
-  - Intel：H.264 / HEVC / AV1 Quick Sync Video（QSV）。
-  - AMD：H.264 / HEVC / AV1 AMF。
-  - NVIDIA：H.264 / HEVC / AV1 NVENC。
-- 码率控制：**CBR、VBR、CRF、CQP**，并提供 Target Mbps、Max Mbps、Buffer Mbits、Quality/CRF/QP 与质量预设。
-- 音频编码器：Copy source audio、AAC、FLAC 32-bit PCM、ALAC 32-bit PCM、WavPack 32-bit PCM。
-- 保留 Windows Per-Monitor DPI Awareness v2、高 DPI Tk 缩放、可伸缩布局与双栏可拖动预览。
+- 中文、高 DPI 自适应的双栏界面：左侧集中管理参数，右侧用于实时预览与处理日志。
+- **实时单帧预览**：选择视频后自动显示第 0 帧；拖动右侧预览帧号滑条、切换滤镜/布局或调整 PAL/NTSC 参数后，停止操作约 0.18 秒会自动刷新。
+  - 改变帧号时：从 FFmpeg 解码目标帧。
+  - 只改变画面参数时：复用已解码的原始帧，仅重新渲染，避免重复读取视频。
+- 预览只显示原始画面与最终输出，不再显示多余的 Filtered 中间图。
+- `PAL 3x（FCEUX 风格模拟）`：对于 `256×240` 输入，滤镜阶段输出 `768×240`。
+- `NTSC 2x（Digital Prime 原型）`：对于 `256×240` 输入，滤镜阶段输出约 `602×240`；强制使用内置 Digital Prime 64 色基础色。
+- PAL 实时参数：饱和度、陷波强度、锐度、对比度、亮度。
+- NTSC 实时参数：饱和度、对比度、亮度、锐度、色彩串扰（Bleed）、色边（Fringing）、相位伪影（Artifacts）、色相（Hue）。
+- 最终输出布局：
+  - `768×720`（NES 3×）
+  - `1152×1080`（NES 1080p / 4.5× point）
+  - `1234×1080`（约 8:7）
+  - `1344×1080`（7:6）
+  - `1440×1080`（4:3）
+  - `1920×1080`（16:9）
+  - 自定义 point/nearest 尺寸
+- FFmpeg 视频编码器动态探测：CPU、Intel Quick Sync、AMD AMF、NVIDIA NVENC；H.264、HEVC、AV1；CBR、VBR、CRF、CQP。
+- 音频：复制源音频、AAC、FLAC 32-bit PCM、ALAC 32-bit PCM、WavPack 32-bit PCM。
+- AAC 码率滑条：32–1024 kbps，按 16 kbps 步进。音频设置不会改变画面预览。
+- **PAL 3x / NTSC 2x 默认恢复**：两组参数各自提供“恢复默认参数”按钮。
+- **预设管理**：支持导入和导出 `.nesvpp.json`。
+  - 画面预设保存滤镜、输出布局、自定义尺寸、PAL 3x 参数与 NTSC 2x 参数。
+  - 完整预设在画面预设基础上，额外保存视频编码、码率控制、质量/CRF/QP、速度预设、音频格式与 AAC 码率。
+  - 预设不保存输入视频、输出路径、FFmpeg 路径或预览帧号，便于跨电脑共享。
 
-## 重要的编码器兼容性说明
+> PAL 3x 和 NTSC 2x 的当前目标是视觉接近 FCEUX。输入 AVI 已经是 RGB 图像，不含 FCEUX 内部的调色板索引与 emphasis 状态，因此不会保证逐像素完全一致。
+>
+> NTSC 2x 的可调参数属于当前 RGB 域原型的控制项；以后直接封装 FCEUX `nes_ntsc` 后，可以进一步改为与 FCEUX 参数更接近的实现。
 
-FFmpeg 能列出某个硬件编码器，只说明该 FFmpeg 构建包含对应 wrapper；是否能真正开始编码仍由本机 GPU 和驱动决定。比如 `av1_nvenc` 需要支持 AV1 NVENC 的 NVIDIA GPU，Intel/AMD 同理。工具会在最终编码阶段给出 FFmpeg 的原始错误，方便判断是设备、驱动、容器还是参数不兼容。
+## 运行
 
-硬件编码器并不都支持“字面意义上的 CRF”：
-
-- NVIDIA：CRF 选项映射到 `VBR + CQ` 的常量质量模式。
-- Intel QSV：CRF 映射到 `ICQ / global_quality`；CQP 映射到 `global_quality + qscale`。
-- AMD AMF：CRF 映射到最接近的 `CQP` 常量质量模式。
-- CPU libx264/libx265/SVT-AV1 使用实际的 CRF / QP 选项。
-
-因此 UI 统一提供 CBR、VBR、CRF、CQP，但日志会显示所选后端的真实 FFmpeg 命令。
-
-## 音频与容器
-
-| 音频选择 | 编码方式 | 推荐 / 限制容器 |
-|---|---|---|
-| Copy source audio | 不转码 | 取决于源音频与目标容器 |
-| AAC | 有损 | `.mp4`、`.m4v`、`.mov`、`.mkv` |
-| FLAC 32-bit PCM | 无损 | 仅 `.mkv`（本版本强制） |
-| ALAC 32-bit PCM | 无损 | `.mp4`、`.m4v`、`.mov`、`.mkv` |
-| WavPack 32-bit PCM | 无损 | 仅 `.mkv`（本版本强制） |
-
-“32-bit PCM”是编码器输入采样格式。若 FCEUX 原录音本来是 16-bit，重编码成 32-bit 不会凭空增加音频细节；它只是以 32-bit 容器/采样格式保存转换后的 PCM 数据。
-
-## 输出尺寸
-
-PAL 3x 常用链路：
-
-```text
-256×240 → PAL 3x → 768×240 → vertical 3x → 768×720
-```
-
-NES 1080p 预设：
-
-```text
-256×240 → 1152×1080
-```
-
-它是 4.5× point/nearest 映射，因此像素块不会全部等大；这是固定 1080 高度下的预期结果。
-
-## 启动
-
-1. 安装 Python 3.10 或更高版本，并勾选 **Add Python to PATH**。
-2. 下载 Windows 版 FFmpeg；`ffmpeg.exe` 与 `ffprobe.exe` 应在同一目录。
+1. 安装 Python 3.10 或更新版本。
+2. 下载 FFmpeg，并确保 `ffmpeg.exe` 与 `ffprobe.exe` 位于同一目录，或将其加入 PATH。
 3. 双击 `run_windows.bat`。
-4. 选输入视频、输出路径、FFmpeg；点击 **Refresh encoders**。
-5. 选 PAL 3x 或 NTSC 2x、输出布局、视频编码器、码率模式和音频编码器。
-6. 用 **Load preview frame** 检查 Original / Final output。
-7. 点击 **Process video**。
+4. 首次运行会自动创建 `.venv` 并安装 `numpy` 与 `Pillow`。
 
-可选：运行 `python test_encoding.py` 可列出当前 FFmpeg 检测到的编码器与四种码率控制实际映射。
+## 建议工作流
 
-## 推荐初始设置
+1. 在 FCEUX 中使用 TechSmith 等无损/近无损 AVI 编码器录制原始画面。
+2. 在本工具中选择 PAL 3x 或 NTSC 2x。
+3. 选择视频后，程序会自动探测并开始实时预览。
+4. 拖动帧号滑条检查文字、人物边缘、滚屏和彩边；再调节 PAL/NTSC 画面参数。
+5. 对常用组合，可在“预设管理”中导出画面预设或完整预设；下次通过“导入预设”恢复。
+6. 选择最终输出画布、视频编码器、码率控制与音频格式后，开始导出。
 
-### 高质量兼容发布
+## 输出尺寸说明
 
-```text
-Filter: PAL 3x (FCEUX-inspired)
-Layout: Filter width + vertical 3x
-Video encoder: H.264 / AVC — CPU (libx264)
-Rate control: CRF
-Quality / CRF: 16–18
-Preset: Quality
-Audio encoder: AAC, 320 kbps
-Container: .mp4
-```
+对于原始 `256×240` NES 画面：
 
-### 无损音频母版
+- `768×720`：标准 3× NES 画布。
+- `1152×1080`：原始 NES 图像的 4.5× point/nearest 映射。
+- `1234×1080`：约 8:7 画布。
+- `1344×1080`：7:6 画布。
+- `1440×1080`：4:3 画布。
+- `1920×1080`：16:9 画布。
 
-```text
-Filter: PAL 3x (FCEUX-inspired)
-Layout: Filter width + vertical 3x
-Video encoder: HEVC / H.265 — CPU (libx265) or hardware HEVC
-Rate control: CRF / CQP
-Audio encoder: FLAC (lossless, 32-bit PCM)
-Container: .mkv
-```
+这些是**最终输出画布**。PAL/NTSC 滤镜首先在原始 NES RGB 帧上运行，然后再用 point/nearest 映射到所选尺寸；因此不同画布会有不同的最终像素分布。
 
-## 精确度边界
+## FFmpeg 与硬件编码器
 
-PAL / NTSC 算法从已经解码的 RGB AVI 读取帧，因此没有 FCEUX 内部 palette index 与 deemphasis 数据。PAL 是视觉接近实现；NTSC 是固定 Digital Prime 的视觉原型，不是 FCEUX `nes_ntsc` bit-exact 移植。
+程序仅会显示当前 FFmpeg 报告存在的编码器。即使 FFmpeg 列出 NVENC/QSV/AMF，实际导出仍可能因显卡型号、驱动、系统组件或编码器限制失败；此时界面会保留 FFmpeg 原始错误输出以便排查。
 
-若未来要让 NTSC 与 FCEUX 完全一致，应把 FCEUX 的 `nes_ntsc.c/.h` 封装为 DLL 或命令行 helper，并接入本程序。
+## 许可证与第三方内容
 
-## 许可证
+本项目使用 GPL-2.0-or-later。后续若直接引入 FCEUX 或 `nes_ntsc` 源代码，请保留原始版权说明并在 `THIRD_PARTY_NOTICES.md` 中标注来源。公开发布 Digital Prime 调色板前，也应确认其原始作者、来源和许可。
 
-此项目按 GPL-2.0-or-later 提供。后续如果直接合并 FCEUX / `nes_ntsc` 源码或发布二进制，请保留相应版权、源码与许可证义务。
+## 预设文件
+
+预设扩展名为 `.nesvpp.json`，示例位于 [`presets/`](presets/)。导入完整预设时，若其中记录的硬件编码器在当前 FFmpeg / 显卡环境不可用，程序会保留当前可用编码器，并在状态栏和日志中提示。

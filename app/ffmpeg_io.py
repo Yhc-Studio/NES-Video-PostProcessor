@@ -21,7 +21,7 @@ from .encoding import (
     validate_container,
     video_encode_args,
 )
-from .filters import PalSettings, render_pipeline
+from .filters import NtscSettings, PalSettings, render_pipeline
 
 
 @dataclass(frozen=True)
@@ -201,6 +201,7 @@ def process_video(
     custom_width: int,
     custom_height: int,
     pal_settings: PalSettings,
+    ntsc_settings: NtscSettings,
     encoding_settings: EncodingSettings,
     progress: Callable[[int, Optional[int]], None],
     log: Callable[[str], None],
@@ -221,6 +222,7 @@ def process_video(
         dummy,
         filter_mode=filter_mode,
         pal_settings=pal_settings,
+        ntsc_settings=ntsc_settings,
         layout=layout,
         custom_width=custom_width,
         custom_height=custom_height,
@@ -272,6 +274,7 @@ def process_video(
                     frame,
                     filter_mode=filter_mode,
                     pal_settings=pal_settings,
+                    ntsc_settings=ntsc_settings,
                     layout=layout,
                     custom_width=custom_width,
                     custom_height=custom_height,
