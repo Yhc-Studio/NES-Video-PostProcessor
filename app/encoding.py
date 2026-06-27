@@ -44,15 +44,15 @@ class EncodingSettings:
 # The order is intentional: CPU encoders first, then each Windows hardware backend.
 # Availability is filtered against the selected FFmpeg executable at run time.
 ENCODER_CANDIDATES: tuple[VideoEncoderSpec, ...] = (
-    VideoEncoderSpec("cpu_h264", "H.264 / AVC — CPU (libx264)", "H.264 / AVC", "CPU", "libx264"),
-    VideoEncoderSpec("cpu_hevc", "HEVC / H.265 — CPU (libx265)", "HEVC / H.265", "CPU", "libx265"),
-    VideoEncoderSpec("cpu_av1_svt", "AV1 — CPU (SVT-AV1)", "AV1", "CPU", "libsvtav1"),
-    VideoEncoderSpec("cpu_av1_aom", "AV1 — CPU (libaom-av1)", "AV1", "CPU", "libaom-av1"),
-    VideoEncoderSpec("cpu_av1_rav1e", "AV1 — CPU (rav1e)", "AV1", "CPU", "librav1e"),
+    VideoEncoderSpec("cpu_h264", "H.264 / AVC — CPU（libx264）", "H.264 / AVC", "CPU", "libx264"),
+    VideoEncoderSpec("cpu_hevc", "HEVC / H.265 — CPU（libx265）", "HEVC / H.265", "CPU", "libx265"),
+    VideoEncoderSpec("cpu_av1_svt", "AV1 — CPU（SVT-AV1）", "AV1", "CPU", "libsvtav1"),
+    VideoEncoderSpec("cpu_av1_aom", "AV1 — CPU（libaom-av1）", "AV1", "CPU", "libaom-av1"),
+    VideoEncoderSpec("cpu_av1_rav1e", "AV1 — CPU（rav1e）", "AV1", "CPU", "librav1e"),
 
-    VideoEncoderSpec("intel_h264", "H.264 / AVC — Intel Quick Sync (QSV)", "H.264 / AVC", "Intel QSV", "h264_qsv", "nv12"),
-    VideoEncoderSpec("intel_hevc", "HEVC / H.265 — Intel Quick Sync (QSV)", "HEVC / H.265", "Intel QSV", "hevc_qsv", "nv12"),
-    VideoEncoderSpec("intel_av1", "AV1 — Intel Quick Sync (QSV)", "AV1", "Intel QSV", "av1_qsv", "nv12"),
+    VideoEncoderSpec("intel_h264", "H.264 / AVC — Intel Quick Sync（QSV）", "H.264 / AVC", "Intel QSV", "h264_qsv", "nv12"),
+    VideoEncoderSpec("intel_hevc", "HEVC / H.265 — Intel Quick Sync（QSV）", "HEVC / H.265", "Intel QSV", "hevc_qsv", "nv12"),
+    VideoEncoderSpec("intel_av1", "AV1 — Intel Quick Sync（QSV）", "AV1", "Intel QSV", "av1_qsv", "nv12"),
 
     VideoEncoderSpec("amd_h264", "H.264 / AVC — AMD AMF", "H.264 / AVC", "AMD AMF", "h264_amf", "nv12"),
     VideoEncoderSpec("amd_hevc", "HEVC / H.265 — AMD AMF", "HEVC / H.265", "AMD AMF", "hevc_amf", "nv12"),
@@ -156,21 +156,21 @@ def encoder_help_text(spec: VideoEncoderSpec, rate_control: str) -> str:
     """User-facing note describing how a generic control is mapped to a backend."""
     if spec.backend == "NVIDIA NVENC":
         if rate_control == "CRF":
-            return "NVENC has no literal CRF mode; this uses VBR + CQ as its CRF-like constant-quality equivalent."
-        return "NVENC maps CBR/VBR/CQP to its native rate-control modes."
+            return "NVENC 不提供字面意义上的 CRF；此处使用 VBR + CQ 作为等效的恒定质量模式。"
+        return "NVENC 会将 CBR / VBR / CQP 映射到其原生码率控制模式。"
     if spec.backend == "Intel QSV":
         if rate_control == "CRF":
-            return "QSV has no literal CRF mode; this uses Intel ICQ/global-quality constant-quality behavior."
+            return "QSV 不提供字面意义上的 CRF；此处使用 Intel ICQ / global-quality 恒定质量行为。"
         if rate_control == "CQP":
-            return "QSV CQP uses global quality plus qscale. Hardware/driver support is checked during export."
-        return "QSV chooses CBR when max bitrate equals target bitrate; otherwise VBR."
+            return "QSV 的 CQP 使用 global_quality + qscale；实际硬件/驱动支持情况将在导出时验证。"
+        return "当最大码率等于目标码率时 QSV 使用 CBR；否则使用 VBR。"
     if spec.backend == "AMD AMF":
         if rate_control == "CRF":
-            return "AMF has no literal CRF mode; this uses AMF CQP as a constant-quality equivalent."
-        return "AMF maps CBR/VBR/CQP to AMF rate-control modes."
+            return "AMF 不提供字面意义上的 CRF；此处使用 AMF CQP 作为等效的恒定质量模式。"
+        return "AMF 会将 CBR / VBR / CQP 映射到其原生码率控制模式。"
     if spec.codec_family == "AV1" and spec.ffmpeg_encoder == "libsvtav1":
-        return "SVT-AV1 supports CRF and QP directly; higher preset values are faster but lower quality."
-    return "CPU encoders use FFmpeg/libcodec CRF or QP where supported; bitrate modes use target/max/buffer values."
+        return "SVT-AV1 可直接使用 CRF 和 QP；更高的 preset 值通常更快，但压缩效率更低。"
+    return "CPU 编码器会在支持时使用 FFmpeg/libcodec 的 CRF 或 QP；码率模式使用目标码率、最大码率和缓冲区参数。"
 
 
 def _mbps(value: float, field: str) -> str:

@@ -6,3 +6,7 @@ __pycache__/
 *.avi
 *.mov
 *.log
+
+# Local preview/export media
+preview_cache/
+*.png

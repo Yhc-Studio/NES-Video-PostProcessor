@@ -1,0 +1,29 @@
+{
+  "application": "NES Video Post Processor",
+  "schema_version": 1,
+  "kind": "image",
+  "created_utc": "2026-06-27T00:00:00+00:00",
+  "processing": {
+    "filter_mode": "PAL 3x (FCEUX-inspired)",
+    "layout": "4:3 canvas (1440x1080)",
+    "custom_width": 1440,
+    "custom_height": 1080,
+    "pal": {
+      "saturation": 100,
+      "notch": 100,
+      "sharpness": 0,
+      "contrast": 100,
+      "brightness": 50
+    },
+    "ntsc": {
+      "saturation": 100,
+      "contrast": 100,
+      "brightness": 50,
+      "sharpness": 0,
+      "bleed": 100,
+      "fringing": 100,
+      "artifacts": 100,
+      "hue": 0
+    }
+  }
+}

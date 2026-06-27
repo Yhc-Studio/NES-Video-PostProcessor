@@ -21,7 +21,7 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 if errorlevel 1 goto :error
 
-echo [3/3] Starting NES Video Post Processor v0.3...
+echo [3/3] Starting NES Video Post Processor v0.4.1...
 python main.py
 if errorlevel 1 goto :error
 

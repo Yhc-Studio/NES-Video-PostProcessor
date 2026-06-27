@@ -1,0 +1,1158 @@
+diff -ruN NES_Video_PostProcessor_v0_5/CHANGELOG.md NES_Video_PostProcessor_v0_5_1/CHANGELOG.md
+--- NES_Video_PostProcessor_v0_5/CHANGELOG.md	2026-06-27 11:39:41.330174445 +0000
++++ NES_Video_PostProcessor_v0_5_1/CHANGELOG.md	2026-06-27 11:48:33.725297736 +0000
+@@ -1,5 +1,26 @@
+ # Changelog
+ 
++## v0.5.1
++
++### 默认恢复
++
++- PAL 3x 参数区新增“恢复 PAL 默认参数”。
++- NTSC 2x 参数区新增“恢复 NTSC 默认参数”。
++- 恢复默认后会立即触发实时预览刷新。
++
++### 预设管理
++
++- 新增 `.nesvpp.json` 预设格式与“预设管理”卡片。
++- 支持导出/导入画面预设：滤镜、输出布局、自定义尺寸、PAL 参数、NTSC 参数。
++- 支持导出/导入完整预设：在画面预设基础上，保存视频编码和音频编码参数。
++- 导入预设后会自动同步控件、刷新输出尺寸、更新编码提示，并触发当前预览帧重渲染。
++- 预设不保存源视频、输出路径、FFmpeg 路径或预览帧号。
++- 导入的数值会按当前 UI 范围进行限制；当前机器不支持的硬件编码器/音频编码器不会强行选中，而是保留现有可用选择并给出提示。
++
++### 界面一致性
++
++- 修复滑条没有绑定 Tk 变量的问题，使预设导入和“恢复默认”后滑条位置会同步更新。
++
+ ## v0.5
+ 
+ ### 实时预览
+diff -ruN NES_Video_PostProcessor_v0_5/README.md NES_Video_PostProcessor_v0_5_1/README.md
+--- NES_Video_PostProcessor_v0_5/README.md	2026-06-27 11:39:41.321631247 +0000
++++ NES_Video_PostProcessor_v0_5_1/README.md	2026-06-27 11:48:33.725054765 +0000
+@@ -1,8 +1,8 @@
+-# NES 视频后期处理器
++# NES 视频后期处理器 v0.5.1
+ 
+ 面向 FCEUX 等模拟器录制文件的 Windows 后期处理工具。它将模拟器录制的无损/近无损小尺寸视频作为输入，在离线阶段应用 NES 风格视频滤镜、像素缩放与 FFmpeg 编码导出。
+ 
+-## v0.5 主要功能
++## v0.5.1 主要功能
+ 
+ - 中文、高 DPI 自适应的双栏界面：左侧集中管理参数，右侧用于实时预览与处理日志。
+ - **实时单帧预览**：选择视频后自动显示第 0 帧；拖动右侧预览帧号滑条、切换滤镜/布局或调整 PAL/NTSC 参数后，停止操作约 0.18 秒会自动刷新。
+@@ -24,6 +24,11 @@
+ - FFmpeg 视频编码器动态探测：CPU、Intel Quick Sync、AMD AMF、NVIDIA NVENC；H.264、HEVC、AV1；CBR、VBR、CRF、CQP。
+ - 音频：复制源音频、AAC、FLAC 32-bit PCM、ALAC 32-bit PCM、WavPack 32-bit PCM。
+ - AAC 码率滑条：32–1024 kbps，按 16 kbps 步进。音频设置不会改变画面预览。
++- **PAL 3x / NTSC 2x 默认恢复**：两组参数各自提供“恢复默认参数”按钮。
++- **预设管理**：支持导入和导出 `.nesvpp.json`。
++  - 画面预设保存滤镜、输出布局、自定义尺寸、PAL 3x 参数与 NTSC 2x 参数。
++  - 完整预设在画面预设基础上，额外保存视频编码、码率控制、质量/CRF/QP、速度预设、音频格式与 AAC 码率。
++  - 预设不保存输入视频、输出路径、FFmpeg 路径或预览帧号，便于跨电脑共享。
+ 
+ > PAL 3x 和 NTSC 2x 的当前目标是视觉接近 FCEUX。输入 AVI 已经是 RGB 图像，不含 FCEUX 内部的调色板索引与 emphasis 状态，因此不会保证逐像素完全一致。
+ >
+@@ -42,7 +47,8 @@
+ 2. 在本工具中选择 PAL 3x 或 NTSC 2x。
+ 3. 选择视频后，程序会自动探测并开始实时预览。
+ 4. 拖动帧号滑条检查文字、人物边缘、滚屏和彩边；再调节 PAL/NTSC 画面参数。
+-5. 选择最终输出画布、视频编码器、码率控制与音频格式后，开始导出。
++5. 对常用组合，可在“预设管理”中导出画面预设或完整预设；下次通过“导入预设”恢复。
++6. 选择最终输出画布、视频编码器、码率控制与音频格式后，开始导出。
+ 
+ ## 输出尺寸说明
+ 
+@@ -64,3 +70,7 @@
+ ## 许可证与第三方内容
+ 
+ 本项目使用 GPL-2.0-or-later。后续若直接引入 FCEUX 或 `nes_ntsc` 源代码，请保留原始版权说明并在 `THIRD_PARTY_NOTICES.md` 中标注来源。公开发布 Digital Prime 调色板前，也应确认其原始作者、来源和许可。
++
++## 预设文件
++
++预设扩展名为 `.nesvpp.json`，示例位于 [`presets/`](presets/)。导入完整预设时，若其中记录的硬件编码器在当前 FFmpeg / 显卡环境不可用，程序会保留当前可用编码器，并在状态栏和日志中提示。
+diff -ruN NES_Video_PostProcessor_v0_5/app/gui.py NES_Video_PostProcessor_v0_5_1/app/gui.py
+--- NES_Video_PostProcessor_v0_5/app/gui.py	2026-06-27 11:46:08.249459795 +0000
++++ NES_Video_PostProcessor_v0_5_1/app/gui.py	2026-06-27 11:48:07.115973827 +0000
+@@ -25,6 +25,14 @@
+ from .ffmpeg_io import VideoInfo, find_ffmpeg, probe_video, process_video, read_frame
+ from .filters import FILTERS, LAYOUTS, NtscSettings, PalSettings, render_pipeline
+ from .highdpi import configure_tk_scaling
++from .presets import (
++    PRESET_EXTENSION,
++    PresetFormatError,
++    build_preset,
++    load_preset,
++    mapping_section,
++    save_preset,
++)
+ 
+ 
+ FILTER_LABELS = {
+@@ -54,6 +62,12 @@
+     "WavPack (lossless, 32-bit PCM)": "WavPack（无损，32-bit PCM）",
+ }
+ 
++# These defaults are the canonical v0.5 baseline values. They are used by the
++# dedicated PAL/NTSC reset buttons and are intentionally independent from any
++# imported preset.
++PAL_DEFAULTS = PalSettings()
++NTSC_DEFAULTS = NtscSettings()
++
+ 
+ def _reverse_map(mapping: dict[str, str]) -> dict[str, str]:
+     return {label: key for key, label in mapping.items()}
+@@ -236,7 +250,7 @@
+ 
+     # ------------------------------ UI ------------------------------
+     def _build(self) -> None:
+-        self.master.title("NES 视频后期处理器 v0.5")
++        self.master.title("NES 视频后期处理器 v0.5.1")
+         self.master.minsize(1120, 720)
+         self.master.geometry("1460x900")
+         self.columnconfigure(0, weight=1)
+@@ -254,7 +268,7 @@
+         ttk.Label(header, text="NES 视频后期处理器", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+         ttk.Label(
+             header,
+-            text="PAL 3x / NTSC 2x / 实时预览 / 像素缩放 / FFmpeg 编码导出",
++            text="PAL 3x / NTSC 2x / 实时预览 / 预设导入导出 / FFmpeg 编码导出",
+             style="Subtitle.TLabel",
+         ).grid(row=1, column=0, sticky="w", pady=(3, 0))
+         ttk.Button(header, text="刷新编码器", style="Secondary.TButton", command=self._refresh_encoders).grid(
+@@ -310,6 +324,7 @@
+         self._build_ntsc_card(parent)
+         self._build_video_encoding_card(parent)
+         self._build_audio_card(parent)
++        self._build_preset_card(parent)
+         self._build_action_card(parent)
+ 
+     def _card(self, parent: ttk.Frame, title: str, row: int) -> ttk.LabelFrame:
+@@ -362,8 +377,14 @@
+         self._slider_row(card, 2, "锐度", self.sharpness_var, -50, 50, self._on_visual_settings_changed)
+         self._slider_row(card, 3, "对比度", self.contrast_var, 0, 200, self._on_visual_settings_changed)
+         self._slider_row(card, 4, "亮度", self.brightness_var, 0, 100, self._on_visual_settings_changed)
++        buttons = ttk.Frame(card)
++        buttons.grid(row=5, column=0, sticky="ew", pady=(7, 0))
++        buttons.columnconfigure(0, weight=1)
++        ttk.Button(
++            buttons, text="恢复 PAL 默认参数", style="Secondary.TButton", command=self._restore_pal_defaults
++        ).grid(row=0, column=0, sticky="ew")
+         ttk.Label(card, text="仅在 PAL 3x 滤镜下参与输出；拖动后会自动刷新当前帧。", style="Hint.TLabel", wraplength=405).grid(
+-            row=5, column=0, sticky="ew", pady=(7, 0)
++            row=6, column=0, sticky="ew", pady=(7, 0)
+         )
+ 
+     def _build_ntsc_card(self, parent: ttk.Frame) -> None:
+@@ -377,8 +398,14 @@
+         self._slider_row(card, 5, "色边（Fringing）", self.ntsc_fringing_var, 0, 200, self._on_visual_settings_changed)
+         self._slider_row(card, 6, "相位伪影（Artifacts）", self.ntsc_artifacts_var, 0, 200, self._on_visual_settings_changed)
+         self._slider_row(card, 7, "色相（Hue）", self.ntsc_hue_var, -180, 180, self._on_visual_settings_changed)
++        buttons = ttk.Frame(card)
++        buttons.grid(row=8, column=0, sticky="ew", pady=(7, 0))
++        buttons.columnconfigure(0, weight=1)
++        ttk.Button(
++            buttons, text="恢复 NTSC 默认参数", style="Secondary.TButton", command=self._restore_ntsc_defaults
++        ).grid(row=0, column=0, sticky="ew")
+         ttk.Label(card, text="仅在 NTSC 2x 滤镜下参与输出。该版本仍为 RGB 域视觉原型，不是 FCEUX nes_ntsc 的逐像素复刻。", style="Hint.TLabel", wraplength=405).grid(
+-            row=8, column=0, sticky="ew", pady=(7, 0)
++            row=9, column=0, sticky="ew", pady=(7, 0)
+         )
+ 
+     def _build_video_encoding_card(self, parent: ttk.Frame) -> None:
+@@ -418,8 +445,27 @@
+         )
+         self._sync_audio_bitrate_state()
+ 
++    def _build_preset_card(self, parent: ttk.Frame) -> None:
++        card = self._card(parent, "预设管理", 6)
++        card.columnconfigure(0, weight=1)
++        card.columnconfigure(1, weight=1)
++        ttk.Button(card, text="导出画面预设…", style="Secondary.TButton", command=lambda: self._export_preset("image")).grid(
++            row=0, column=0, sticky="ew", pady=(0, 6), padx=(0, 4)
++        )
++        ttk.Button(card, text="导出完整预设…", style="Secondary.TButton", command=lambda: self._export_preset("full")).grid(
++            row=0, column=1, sticky="ew", pady=(0, 6), padx=(4, 0)
++        )
++        ttk.Button(card, text="导入预设…", style="Secondary.TButton", command=self._import_preset).grid(
++            row=1, column=0, columnspan=2, sticky="ew"
++        )
++        ttk.Label(
++            card,
++            text="画面预设保存滤镜、布局及 PAL/NTSC 参数；完整预设还会保存视频编码和音频编码。预设不会保存源视频、输出路径、FFmpeg 路径或预览帧号。",
++            style="Hint.TLabel", wraplength=405, justify="left",
++        ).grid(row=2, column=0, columnspan=2, sticky="ew", pady=(7, 0))
++
+     def _build_action_card(self, parent: ttk.Frame) -> None:
+-        card = self._card(parent, "任务操作", 6)
++        card = self._card(parent, "任务操作", 7)
+         card.columnconfigure(0, weight=1)
+         self.start_button = ttk.Button(card, text="开始处理并导出", style="Accent.TButton", command=self._start)
+         self.start_button.grid(row=0, column=0, sticky="ew")
+@@ -520,6 +566,7 @@
+             from_=low,
+             to=high,
+             orient="horizontal",
++            variable=variable,
+             command=lambda value, v=variable, st=step, cb=callback: self._on_int_scale(v, value, st, cb),
+         )
+         scale.set(variable.get())
+@@ -619,6 +666,206 @@
+             audio_bitrate_kbps=int(self.audio_bitrate_var.get()),
+         )
+ 
++    # ------------------------------ Defaults / presets ------------------------------
++    @staticmethod
++    def _clamp_int(value: object, low: int, high: int, fallback: int) -> int:
++        try:
++            return max(low, min(high, int(value)))
++        except (TypeError, ValueError):
++            return fallback
++
++    @staticmethod
++    def _clamp_float(value: object, low: float, high: float, fallback: float) -> float:
++        try:
++            return max(low, min(high, float(value)))
++        except (TypeError, ValueError):
++            return fallback
++
++    def _restore_pal_defaults(self) -> None:
++        self.saturation_var.set(PAL_DEFAULTS.saturation)
++        self.notch_var.set(PAL_DEFAULTS.notch)
++        self.sharpness_var.set(PAL_DEFAULTS.sharpness)
++        self.contrast_var.set(PAL_DEFAULTS.contrast)
++        self.brightness_var.set(PAL_DEFAULTS.brightness)
++        self.status_var.set("PAL 3x 参数已恢复为默认值。")
++        self._on_visual_settings_changed()
++
++    def _restore_ntsc_defaults(self) -> None:
++        self.ntsc_saturation_var.set(NTSC_DEFAULTS.saturation)
++        self.ntsc_contrast_var.set(NTSC_DEFAULTS.contrast)
++        self.ntsc_brightness_var.set(NTSC_DEFAULTS.brightness)
++        self.ntsc_sharpness_var.set(NTSC_DEFAULTS.sharpness)
++        self.ntsc_bleed_var.set(NTSC_DEFAULTS.bleed)
++        self.ntsc_fringing_var.set(NTSC_DEFAULTS.fringing)
++        self.ntsc_artifacts_var.set(NTSC_DEFAULTS.artifacts)
++        self.ntsc_hue_var.set(NTSC_DEFAULTS.hue)
++        self.status_var.set("NTSC 2x 参数已恢复为默认值。")
++        self._on_visual_settings_changed()
++
++    def _processing_preset_section(self) -> dict[str, object]:
++        return {
++            "filter_mode": self._filter_key(),
++            "layout": self._layout_key(),
++            "custom_width": int(self.custom_width_var.get()),
++            "custom_height": int(self.custom_height_var.get()),
++            "pal": {
++                "saturation": int(self.saturation_var.get()),
++                "notch": int(self.notch_var.get()),
++                "sharpness": int(self.sharpness_var.get()),
++                "contrast": int(self.contrast_var.get()),
++                "brightness": int(self.brightness_var.get()),
++            },
++            "ntsc": {
++                "saturation": int(self.ntsc_saturation_var.get()),
++                "contrast": int(self.ntsc_contrast_var.get()),
++                "brightness": int(self.ntsc_brightness_var.get()),
++                "sharpness": int(self.ntsc_sharpness_var.get()),
++                "bleed": int(self.ntsc_bleed_var.get()),
++                "fringing": int(self.ntsc_fringing_var.get()),
++                "artifacts": int(self.ntsc_artifacts_var.get()),
++                "hue": int(self.ntsc_hue_var.get()),
++            },
++        }
++
++    def _video_preset_section(self) -> dict[str, object]:
++        return {
++            "encoder_key": self.encoder_label_to_key.get(self.video_encoder_var.get(), ""),
++            "rate_control": self.rate_control_var.get(),
++            "bitrate_mbps": float(self.bitrate_var.get()),
++            "max_bitrate_mbps": float(self.max_bitrate_var.get()),
++            "buffer_mbps": float(self.buffer_var.get()),
++            "quality": int(self.quality_var.get()),
++            "preset": self._preset_key(),
++        }
++
++    def _audio_preset_section(self) -> dict[str, object]:
++        return {
++            "audio_choice": self._audio_key(),
++            "audio_bitrate_kbps": int(self.audio_bitrate_var.get()),
++        }
++
++    def _export_preset(self, kind: str) -> None:
++        default_name = "nes_video_picture_preset" if kind == "image" else "nes_video_full_preset"
++        path = filedialog.asksaveasfilename(
++            title="导出画面预设" if kind == "image" else "导出完整预设",
++            defaultextension=PRESET_EXTENSION,
++            initialfile=default_name + PRESET_EXTENSION,
++            filetypes=[("NES 视频后期处理器预设", "*.nesvpp.json"), ("JSON 文件", "*.json"), ("所有文件", "*.*")],
++        )
++        if not path:
++            return
++        try:
++            payload = build_preset(
++                kind=kind,
++                processing=self._processing_preset_section(),
++                video=self._video_preset_section() if kind == "full" else None,
++                audio=self._audio_preset_section() if kind == "full" else None,
++            )
++            saved = save_preset(path, payload)
++            description = "画面预设" if kind == "image" else "完整预设"
++            self.status_var.set(f"已导出{description}：{saved.name}")
++            self._log(f"已导出{description}：{saved}")
++        except Exception as exc:
++            messagebox.showerror("导出预设失败", str(exc))
++
++    def _import_preset(self) -> None:
++        path = filedialog.askopenfilename(
++            title="导入预设",
++            filetypes=[("NES 视频后期处理器预设", "*.nesvpp.json *.json"), ("所有文件", "*.*")],
++        )
++        if not path:
++            return
++        try:
++            preset = load_preset(path)
++            notes = self._apply_preset(preset)
++            kind = "画面预设" if preset["kind"] == "image" else "完整预设"
++            suffix = "；".join(notes)
++            self.status_var.set(f"已导入{kind}：{Path(path).name}" + (f"（{suffix}）" if suffix else ""))
++            self._log(f"已导入{kind}：{path}" + (f"；{suffix}" if suffix else ""))
++            self._refresh_dimensions()
++            self._refresh_encoder_note()
++            self._schedule_preview(force_decode=False, delay=0)
++        except PresetFormatError as exc:
++            messagebox.showerror("导入预设失败", str(exc))
++        except Exception as exc:
++            messagebox.showerror("导入预设失败", f"无法应用预设：{exc}")
++
++    def _apply_preset(self, preset: dict[str, object]) -> list[str]:
++        notes: list[str] = []
++        processing = mapping_section(preset, "processing")
++        self._apply_processing_preset(processing, notes)
++        if preset.get("kind") == "full":
++            self._apply_video_preset(mapping_section(preset, "video_encoding"), notes)
++            self._apply_audio_preset(mapping_section(preset, "audio_encoding"), notes)
++        self._sync_custom_size_state()
++        self._sync_audio_bitrate_state()
++        return notes
++
++    def _apply_processing_preset(self, data: dict[str, object], notes: list[str]) -> None:
++        filter_mode = data.get("filter_mode")
++        if filter_mode in FILTERS:
++            self.filter_display_var.set(FILTER_LABELS[str(filter_mode)])
++        else:
++            notes.append("滤镜模式不受支持，已保留当前值")
++
++        layout = data.get("layout")
++        if layout in LAYOUTS:
++            self.layout_display_var.set(LAYOUT_LABELS[str(layout)])
++        else:
++            notes.append("输出布局不受支持，已保留当前值")
++
++        self.custom_width_var.set(self._clamp_int(data.get("custom_width"), 1, 7680, self.custom_width_var.get()))
++        self.custom_height_var.set(self._clamp_int(data.get("custom_height"), 1, 4320, self.custom_height_var.get()))
++
++        pal = data.get("pal")
++        if isinstance(pal, dict):
++            self.saturation_var.set(self._clamp_int(pal.get("saturation"), 0, 200, PAL_DEFAULTS.saturation))
++            self.notch_var.set(self._clamp_int(pal.get("notch"), 0, 100, PAL_DEFAULTS.notch))
++            self.sharpness_var.set(self._clamp_int(pal.get("sharpness"), -50, 50, PAL_DEFAULTS.sharpness))
++            self.contrast_var.set(self._clamp_int(pal.get("contrast"), 0, 200, PAL_DEFAULTS.contrast))
++            self.brightness_var.set(self._clamp_int(pal.get("brightness"), 0, 100, PAL_DEFAULTS.brightness))
++        else:
++            notes.append("PAL 参数缺失，已保留当前值")
++
++        ntsc = data.get("ntsc")
++        if isinstance(ntsc, dict):
++            self.ntsc_saturation_var.set(self._clamp_int(ntsc.get("saturation"), 0, 200, NTSC_DEFAULTS.saturation))
++            self.ntsc_contrast_var.set(self._clamp_int(ntsc.get("contrast"), 0, 200, NTSC_DEFAULTS.contrast))
++            self.ntsc_brightness_var.set(self._clamp_int(ntsc.get("brightness"), 0, 100, NTSC_DEFAULTS.brightness))
++            self.ntsc_sharpness_var.set(self._clamp_int(ntsc.get("sharpness"), -100, 100, NTSC_DEFAULTS.sharpness))
++            self.ntsc_bleed_var.set(self._clamp_int(ntsc.get("bleed"), 0, 200, NTSC_DEFAULTS.bleed))
++            self.ntsc_fringing_var.set(self._clamp_int(ntsc.get("fringing"), 0, 200, NTSC_DEFAULTS.fringing))
++            self.ntsc_artifacts_var.set(self._clamp_int(ntsc.get("artifacts"), 0, 200, NTSC_DEFAULTS.artifacts))
++            self.ntsc_hue_var.set(self._clamp_int(ntsc.get("hue"), -180, 180, NTSC_DEFAULTS.hue))
++        else:
++            notes.append("NTSC 参数缺失，已保留当前值")
++
++    def _apply_video_preset(self, data: dict[str, object], notes: list[str]) -> None:
++        encoder_key = data.get("encoder_key")
++        if isinstance(encoder_key, str) and encoder_key:
++            label = next((spec.label for spec in self.encoder_specs if spec.key == encoder_key), None)
++            if label is None:
++                notes.append(f"视频编码器 {encoder_key} 当前不可用，已保留当前选择")
++            else:
++                self.video_encoder_var.set(label)
++        self.rate_control_var.set(data.get("rate_control") if data.get("rate_control") in RATE_CONTROLS else self.rate_control_var.get())
++        self.bitrate_var.set(self._clamp_float(data.get("bitrate_mbps"), 0.1, 1000.0, self.bitrate_var.get()))
++        self.max_bitrate_var.set(self._clamp_float(data.get("max_bitrate_mbps"), 0.1, 1000.0, self.max_bitrate_var.get()))
++        self.buffer_var.set(self._clamp_float(data.get("buffer_mbps"), 0.1, 4000.0, self.buffer_var.get()))
++        self.quality_var.set(self._clamp_int(data.get("quality"), 0, 255, self.quality_var.get()))
++        preset_key = data.get("preset")
++        if preset_key in PRESETS:
++            self.preset_display_var.set(PRESET_LABELS[str(preset_key)])
++
++    def _apply_audio_preset(self, data: dict[str, object], notes: list[str]) -> None:
++        audio_choice = data.get("audio_choice")
++        if audio_choice in AUDIO_CHOICES:
++            if self.available_audio_values and audio_choice not in self.available_audio_values:
++                notes.append(f"音频编码 {audio_choice} 当前不可用，已保留当前选择")
++            else:
++                self.audio_display_var.set(AUDIO_LABELS[str(audio_choice)])
++        self.audio_bitrate_var.set(self._clamp_int(data.get("audio_bitrate_kbps"), 32, 1024, self.audio_bitrate_var.get()))
++
+     def _get_info(self) -> VideoInfo:
+         source = self.input_var.get().strip()
+         if not Path(source).is_file():
+diff -ruN NES_Video_PostProcessor_v0_5/app/presets.py NES_Video_PostProcessor_v0_5_1/app/presets.py
+--- NES_Video_PostProcessor_v0_5/app/presets.py	1970-01-01 00:00:00.000000000 +0000
++++ NES_Video_PostProcessor_v0_5_1/app/presets.py	2026-06-27 11:46:54.974422363 +0000
+@@ -0,0 +1,84 @@
++from __future__ import annotations
++
++"""Portable JSON preset files for NES Video Post Processor.
++
++Preset files deliberately contain processing and encoding settings only. They do
++not store source/output paths, FFmpeg paths, or preview frame numbers, so a
++preset can be safely shared between systems.
++"""
++
++from datetime import datetime, timezone
++import json
++from pathlib import Path
++from typing import Any, Mapping
++
++PRESET_SCHEMA_VERSION = 1
++PRESET_APPLICATION = "NES Video Post Processor"
++PRESET_EXTENSION = ".nesvpp.json"
++
++
++class PresetFormatError(ValueError):
++    """Raised when a preset file is not a supported NES VPP preset."""
++
++
++def _require_mapping(value: Any, name: str) -> dict[str, Any]:
++    if not isinstance(value, dict):
++        raise PresetFormatError(f"{name} 必须是对象。")
++    return value
++
++
++def build_preset(*, kind: str, processing: Mapping[str, Any], video: Mapping[str, Any] | None = None,
++                 audio: Mapping[str, Any] | None = None) -> dict[str, Any]:
++    if kind not in {"image", "full"}:
++        raise ValueError(f"Unsupported preset kind: {kind}")
++    payload: dict[str, Any] = {
++        "application": PRESET_APPLICATION,
++        "schema_version": PRESET_SCHEMA_VERSION,
++        "kind": kind,
++        "created_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
++        "processing": dict(processing),
++    }
++    if kind == "full":
++        payload["video_encoding"] = dict(video or {})
++        payload["audio_encoding"] = dict(audio or {})
++    return payload
++
++
++def save_preset(path: str | Path, payload: Mapping[str, Any]) -> Path:
++    output = Path(path)
++    if output.suffix.lower() != ".json":
++        output = output.with_suffix(PRESET_EXTENSION)
++    output.parent.mkdir(parents=True, exist_ok=True)
++    output.write_text(json.dumps(dict(payload), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
++    return output
++
++
++def load_preset(path: str | Path) -> dict[str, Any]:
++    source = Path(path)
++    try:
++        raw = json.loads(source.read_text(encoding="utf-8-sig"))
++    except OSError as exc:
++        raise PresetFormatError(f"无法读取预设文件：{exc}") from exc
++    except json.JSONDecodeError as exc:
++        raise PresetFormatError(f"预设文件不是有效 JSON：第 {exc.lineno} 行，第 {exc.colno} 列。") from exc
++
++    data = _require_mapping(raw, "根对象")
++    if data.get("application") != PRESET_APPLICATION:
++        raise PresetFormatError("这不是 NES 视频后期处理器的预设文件。")
++    if data.get("schema_version") != PRESET_SCHEMA_VERSION:
++        raise PresetFormatError(
++            f"不支持的预设版本：{data.get('schema_version')!r}（当前支持 {PRESET_SCHEMA_VERSION}）。"
++        )
++    kind = data.get("kind")
++    if kind not in {"image", "full"}:
++        raise PresetFormatError("预设 kind 必须是 image 或 full。")
++    _require_mapping(data.get("processing"), "processing")
++    if kind == "full":
++        _require_mapping(data.get("video_encoding"), "video_encoding")
++        _require_mapping(data.get("audio_encoding"), "audio_encoding")
++    return data
++
++
++def mapping_section(data: Mapping[str, Any], name: str) -> dict[str, Any]:
++    """Return a validated object section from an already loaded preset."""
++    return _require_mapping(data.get(name), name)
+diff -ruN NES_Video_PostProcessor_v0_5/presets/PAL_3x_Default_1440x1080.nesvpp.json NES_Video_PostProcessor_v0_5_1/presets/PAL_3x_Default_1440x1080.nesvpp.json
+--- NES_Video_PostProcessor_v0_5/presets/PAL_3x_Default_1440x1080.nesvpp.json	1970-01-01 00:00:00.000000000 +0000
++++ NES_Video_PostProcessor_v0_5_1/presets/PAL_3x_Default_1440x1080.nesvpp.json	2026-06-27 11:48:32.653173529 +0000
+@@ -0,0 +1,29 @@
++{
++  "application": "NES Video Post Processor",
++  "schema_version": 1,
++  "kind": "image",
++  "created_utc": "2026-06-27T00:00:00+00:00",
++  "processing": {
++    "filter_mode": "PAL 3x (FCEUX-inspired)",
++    "layout": "4:3 canvas (1440x1080)",
++    "custom_width": 1440,
++    "custom_height": 1080,
++    "pal": {
++      "saturation": 100,
++      "notch": 100,
++      "sharpness": 0,
++      "contrast": 100,
++      "brightness": 50
++    },
++    "ntsc": {
++      "saturation": 100,
++      "contrast": 100,
++      "brightness": 50,
++      "sharpness": 0,
++      "bleed": 100,
++      "fringing": 100,
++      "artifacts": 100,
++      "hue": 0
++    }
++  }
++}
+diff -ruN NES_Video_PostProcessor_v0_5/presets/README.md NES_Video_PostProcessor_v0_5_1/presets/README.md
+--- NES_Video_PostProcessor_v0_5/presets/README.md	1970-01-01 00:00:00.000000000 +0000
++++ NES_Video_PostProcessor_v0_5_1/presets/README.md	2026-06-27 11:48:32.647033604 +0000
+@@ -0,0 +1,14 @@
++# 预设文件目录
++
++程序可以从“预设管理”导出和导入 `.nesvpp.json` 文件。
++
++- **画面预设**：滤镜类型、输出布局、自定义尺寸，以及 PAL 3x / NTSC 2x 的全部参数。
++- **完整预设**：在画面预设基础上，额外保存视频编码器、码率控制、质量参数、速度预设、音频格式和 AAC 码率。
++
++预设文件不会包含源视频路径、输出路径、FFmpeg 路径或预览帧号，因此可以跨电脑共享。
++
++你可以把经常使用的预设放在这个目录，例如：
++
++- `PAL_3x_4x3_1440x1080.nesvpp.json`
++- `NTSC_2x_16x9_1920x1080.nesvpp.json`
++- `H264_NVENC_CQP_18.nesvpp.json`
+diff -ruN NES_Video_PostProcessor_v0_5/test_presets.py NES_Video_PostProcessor_v0_5_1/test_presets.py
+--- NES_Video_PostProcessor_v0_5/test_presets.py	1970-01-01 00:00:00.000000000 +0000
++++ NES_Video_PostProcessor_v0_5_1/test_presets.py	2026-06-27 11:46:54.982301942 +0000
+@@ -0,0 +1,27 @@
++from __future__ import annotations
++
++import tempfile
++from pathlib import Path
++
++from app.presets import build_preset, load_preset, save_preset
++
++
++def main() -> None:
++    payload = build_preset(
++        kind="full",
++        processing={"filter_mode": "PAL 3x (FCEUX-inspired)", "pal": {"saturation": 100}},
++        video={"encoder_key": "cpu_h264", "rate_control": "CRF", "quality": 18},
++        audio={"audio_choice": "AAC", "audio_bitrate_kbps": 320},
++    )
++    with tempfile.TemporaryDirectory() as temp_dir:
++        path = save_preset(Path(temp_dir) / "sample", payload)
++        loaded = load_preset(path)
++        assert loaded["kind"] == "full"
++        assert loaded["processing"]["pal"]["saturation"] == 100
++        assert loaded["video_encoding"]["encoder_key"] == "cpu_h264"
++        assert loaded["audio_encoding"]["audio_bitrate_kbps"] == 320
++    print("Preset IO smoke test passed.")
++
++
++if __name__ == "__main__":
++    main()
+diff -ruN NES_Video_PostProcessor_v0_5/v0.5_to_v0.5.1_presets.patch NES_Video_PostProcessor_v0_5_1/v0.5_to_v0.5.1_presets.patch
+--- NES_Video_PostProcessor_v0_5/v0.5_to_v0.5.1_presets.patch	1970-01-01 00:00:00.000000000 +0000
++++ NES_Video_PostProcessor_v0_5_1/v0.5_to_v0.5.1_presets.patch	2026-06-27 11:48:56.546701094 +0000
+@@ -0,0 +1,577 @@
++diff -ruN NES_Video_PostProcessor_v0_5/CHANGELOG.md NES_Video_PostProcessor_v0_5_1/CHANGELOG.md
++--- NES_Video_PostProcessor_v0_5/CHANGELOG.md	2026-06-27 11:39:41.330174445 +0000
+++++ NES_Video_PostProcessor_v0_5_1/CHANGELOG.md	2026-06-27 11:48:33.725297736 +0000
++@@ -1,5 +1,26 @@
++ # Changelog
++ 
+++## v0.5.1
+++
+++### 默认恢复
+++
+++- PAL 3x 参数区新增“恢复 PAL 默认参数”。
+++- NTSC 2x 参数区新增“恢复 NTSC 默认参数”。
+++- 恢复默认后会立即触发实时预览刷新。
+++
+++### 预设管理
+++
+++- 新增 `.nesvpp.json` 预设格式与“预设管理”卡片。
+++- 支持导出/导入画面预设：滤镜、输出布局、自定义尺寸、PAL 参数、NTSC 参数。
+++- 支持导出/导入完整预设：在画面预设基础上，保存视频编码和音频编码参数。
+++- 导入预设后会自动同步控件、刷新输出尺寸、更新编码提示，并触发当前预览帧重渲染。
+++- 预设不保存源视频、输出路径、FFmpeg 路径或预览帧号。
+++- 导入的数值会按当前 UI 范围进行限制；当前机器不支持的硬件编码器/音频编码器不会强行选中，而是保留现有可用选择并给出提示。
+++
+++### 界面一致性
+++
+++- 修复滑条没有绑定 Tk 变量的问题，使预设导入和“恢复默认”后滑条位置会同步更新。
+++
++ ## v0.5
++ 
++ ### 实时预览
++diff -ruN NES_Video_PostProcessor_v0_5/README.md NES_Video_PostProcessor_v0_5_1/README.md
++--- NES_Video_PostProcessor_v0_5/README.md	2026-06-27 11:39:41.321631247 +0000
+++++ NES_Video_PostProcessor_v0_5_1/README.md	2026-06-27 11:48:33.725054765 +0000
++@@ -1,8 +1,8 @@
++-# NES 视频后期处理器
+++# NES 视频后期处理器 v0.5.1
++ 
++ 面向 FCEUX 等模拟器录制文件的 Windows 后期处理工具。它将模拟器录制的无损/近无损小尺寸视频作为输入，在离线阶段应用 NES 风格视频滤镜、像素缩放与 FFmpeg 编码导出。
++ 
++-## v0.5 主要功能
+++## v0.5.1 主要功能
++ 
++ - 中文、高 DPI 自适应的双栏界面：左侧集中管理参数，右侧用于实时预览与处理日志。
++ - **实时单帧预览**：选择视频后自动显示第 0 帧；拖动右侧预览帧号滑条、切换滤镜/布局或调整 PAL/NTSC 参数后，停止操作约 0.18 秒会自动刷新。
++@@ -24,6 +24,11 @@
++ - FFmpeg 视频编码器动态探测：CPU、Intel Quick Sync、AMD AMF、NVIDIA NVENC；H.264、HEVC、AV1；CBR、VBR、CRF、CQP。
++ - 音频：复制源音频、AAC、FLAC 32-bit PCM、ALAC 32-bit PCM、WavPack 32-bit PCM。
++ - AAC 码率滑条：32–1024 kbps，按 16 kbps 步进。音频设置不会改变画面预览。
+++- **PAL 3x / NTSC 2x 默认恢复**：两组参数各自提供“恢复默认参数”按钮。
+++- **预设管理**：支持导入和导出 `.nesvpp.json`。
+++  - 画面预设保存滤镜、输出布局、自定义尺寸、PAL 3x 参数与 NTSC 2x 参数。
+++  - 完整预设在画面预设基础上，额外保存视频编码、码率控制、质量/CRF/QP、速度预设、音频格式与 AAC 码率。
+++  - 预设不保存输入视频、输出路径、FFmpeg 路径或预览帧号，便于跨电脑共享。
++ 
++ > PAL 3x 和 NTSC 2x 的当前目标是视觉接近 FCEUX。输入 AVI 已经是 RGB 图像，不含 FCEUX 内部的调色板索引与 emphasis 状态，因此不会保证逐像素完全一致。
++ >
++@@ -42,7 +47,8 @@
++ 2. 在本工具中选择 PAL 3x 或 NTSC 2x。
++ 3. 选择视频后，程序会自动探测并开始实时预览。
++ 4. 拖动帧号滑条检查文字、人物边缘、滚屏和彩边；再调节 PAL/NTSC 画面参数。
++-5. 选择最终输出画布、视频编码器、码率控制与音频格式后，开始导出。
+++5. 对常用组合，可在“预设管理”中导出画面预设或完整预设；下次通过“导入预设”恢复。
+++6. 选择最终输出画布、视频编码器、码率控制与音频格式后，开始导出。
++ 
++ ## 输出尺寸说明
++ 
++@@ -64,3 +70,7 @@
++ ## 许可证与第三方内容
++ 
++ 本项目使用 GPL-2.0-or-later。后续若直接引入 FCEUX 或 `nes_ntsc` 源代码，请保留原始版权说明并在 `THIRD_PARTY_NOTICES.md` 中标注来源。公开发布 Digital Prime 调色板前，也应确认其原始作者、来源和许可。
+++
+++## 预设文件
+++
+++预设扩展名为 `.nesvpp.json`，示例位于 [`presets/`](presets/)。导入完整预设时，若其中记录的硬件编码器在当前 FFmpeg / 显卡环境不可用，程序会保留当前可用编码器，并在状态栏和日志中提示。
++diff -ruN NES_Video_PostProcessor_v0_5/app/gui.py NES_Video_PostProcessor_v0_5_1/app/gui.py
++--- NES_Video_PostProcessor_v0_5/app/gui.py	2026-06-27 11:46:08.249459795 +0000
+++++ NES_Video_PostProcessor_v0_5_1/app/gui.py	2026-06-27 11:48:07.115973827 +0000
++@@ -25,6 +25,14 @@
++ from .ffmpeg_io import VideoInfo, find_ffmpeg, probe_video, process_video, read_frame
++ from .filters import FILTERS, LAYOUTS, NtscSettings, PalSettings, render_pipeline
++ from .highdpi import configure_tk_scaling
+++from .presets import (
+++    PRESET_EXTENSION,
+++    PresetFormatError,
+++    build_preset,
+++    load_preset,
+++    mapping_section,
+++    save_preset,
+++)
++ 
++ 
++ FILTER_LABELS = {
++@@ -54,6 +62,12 @@
++     "WavPack (lossless, 32-bit PCM)": "WavPack（无损，32-bit PCM）",
++ }
++ 
+++# These defaults are the canonical v0.5 baseline values. They are used by the
+++# dedicated PAL/NTSC reset buttons and are intentionally independent from any
+++# imported preset.
+++PAL_DEFAULTS = PalSettings()
+++NTSC_DEFAULTS = NtscSettings()
+++
++ 
++ def _reverse_map(mapping: dict[str, str]) -> dict[str, str]:
++     return {label: key for key, label in mapping.items()}
++@@ -236,7 +250,7 @@
++ 
++     # ------------------------------ UI ------------------------------
++     def _build(self) -> None:
++-        self.master.title("NES 视频后期处理器 v0.5")
+++        self.master.title("NES 视频后期处理器 v0.5.1")
++         self.master.minsize(1120, 720)
++         self.master.geometry("1460x900")
++         self.columnconfigure(0, weight=1)
++@@ -254,7 +268,7 @@
++         ttk.Label(header, text="NES 视频后期处理器", style="Title.TLabel").grid(row=0, column=0, sticky="w")
++         ttk.Label(
++             header,
++-            text="PAL 3x / NTSC 2x / 实时预览 / 像素缩放 / FFmpeg 编码导出",
+++            text="PAL 3x / NTSC 2x / 实时预览 / 预设导入导出 / FFmpeg 编码导出",
++             style="Subtitle.TLabel",
++         ).grid(row=1, column=0, sticky="w", pady=(3, 0))
++         ttk.Button(header, text="刷新编码器", style="Secondary.TButton", command=self._refresh_encoders).grid(
++@@ -310,6 +324,7 @@
++         self._build_ntsc_card(parent)
++         self._build_video_encoding_card(parent)
++         self._build_audio_card(parent)
+++        self._build_preset_card(parent)
++         self._build_action_card(parent)
++ 
++     def _card(self, parent: ttk.Frame, title: str, row: int) -> ttk.LabelFrame:
++@@ -362,8 +377,14 @@
++         self._slider_row(card, 2, "锐度", self.sharpness_var, -50, 50, self._on_visual_settings_changed)
++         self._slider_row(card, 3, "对比度", self.contrast_var, 0, 200, self._on_visual_settings_changed)
++         self._slider_row(card, 4, "亮度", self.brightness_var, 0, 100, self._on_visual_settings_changed)
+++        buttons = ttk.Frame(card)
+++        buttons.grid(row=5, column=0, sticky="ew", pady=(7, 0))
+++        buttons.columnconfigure(0, weight=1)
+++        ttk.Button(
+++            buttons, text="恢复 PAL 默认参数", style="Secondary.TButton", command=self._restore_pal_defaults
+++        ).grid(row=0, column=0, sticky="ew")
++         ttk.Label(card, text="仅在 PAL 3x 滤镜下参与输出；拖动后会自动刷新当前帧。", style="Hint.TLabel", wraplength=405).grid(
++-            row=5, column=0, sticky="ew", pady=(7, 0)
+++            row=6, column=0, sticky="ew", pady=(7, 0)
++         )
++ 
++     def _build_ntsc_card(self, parent: ttk.Frame) -> None:
++@@ -377,8 +398,14 @@
++         self._slider_row(card, 5, "色边（Fringing）", self.ntsc_fringing_var, 0, 200, self._on_visual_settings_changed)
++         self._slider_row(card, 6, "相位伪影（Artifacts）", self.ntsc_artifacts_var, 0, 200, self._on_visual_settings_changed)
++         self._slider_row(card, 7, "色相（Hue）", self.ntsc_hue_var, -180, 180, self._on_visual_settings_changed)
+++        buttons = ttk.Frame(card)
+++        buttons.grid(row=8, column=0, sticky="ew", pady=(7, 0))
+++        buttons.columnconfigure(0, weight=1)
+++        ttk.Button(
+++            buttons, text="恢复 NTSC 默认参数", style="Secondary.TButton", command=self._restore_ntsc_defaults
+++        ).grid(row=0, column=0, sticky="ew")
++         ttk.Label(card, text="仅在 NTSC 2x 滤镜下参与输出。该版本仍为 RGB 域视觉原型，不是 FCEUX nes_ntsc 的逐像素复刻。", style="Hint.TLabel", wraplength=405).grid(
++-            row=8, column=0, sticky="ew", pady=(7, 0)
+++            row=9, column=0, sticky="ew", pady=(7, 0)
++         )
++ 
++     def _build_video_encoding_card(self, parent: ttk.Frame) -> None:
++@@ -418,8 +445,27 @@
++         )
++         self._sync_audio_bitrate_state()
++ 
+++    def _build_preset_card(self, parent: ttk.Frame) -> None:
+++        card = self._card(parent, "预设管理", 6)
+++        card.columnconfigure(0, weight=1)
+++        card.columnconfigure(1, weight=1)
+++        ttk.Button(card, text="导出画面预设…", style="Secondary.TButton", command=lambda: self._export_preset("image")).grid(
+++            row=0, column=0, sticky="ew", pady=(0, 6), padx=(0, 4)
+++        )
+++        ttk.Button(card, text="导出完整预设…", style="Secondary.TButton", command=lambda: self._export_preset("full")).grid(
+++            row=0, column=1, sticky="ew", pady=(0, 6), padx=(4, 0)
+++        )
+++        ttk.Button(card, text="导入预设…", style="Secondary.TButton", command=self._import_preset).grid(
+++            row=1, column=0, columnspan=2, sticky="ew"
+++        )
+++        ttk.Label(
+++            card,
+++            text="画面预设保存滤镜、布局及 PAL/NTSC 参数；完整预设还会保存视频编码和音频编码。预设不会保存源视频、输出路径、FFmpeg 路径或预览帧号。",
+++            style="Hint.TLabel", wraplength=405, justify="left",
+++        ).grid(row=2, column=0, columnspan=2, sticky="ew", pady=(7, 0))
+++
++     def _build_action_card(self, parent: ttk.Frame) -> None:
++-        card = self._card(parent, "任务操作", 6)
+++        card = self._card(parent, "任务操作", 7)
++         card.columnconfigure(0, weight=1)
++         self.start_button = ttk.Button(card, text="开始处理并导出", style="Accent.TButton", command=self._start)
++         self.start_button.grid(row=0, column=0, sticky="ew")
++@@ -520,6 +566,7 @@
++             from_=low,
++             to=high,
++             orient="horizontal",
+++            variable=variable,
++             command=lambda value, v=variable, st=step, cb=callback: self._on_int_scale(v, value, st, cb),
++         )
++         scale.set(variable.get())
++@@ -619,6 +666,206 @@
++             audio_bitrate_kbps=int(self.audio_bitrate_var.get()),
++         )
++ 
+++    # ------------------------------ Defaults / presets ------------------------------
+++    @staticmethod
+++    def _clamp_int(value: object, low: int, high: int, fallback: int) -> int:
+++        try:
+++            return max(low, min(high, int(value)))
+++        except (TypeError, ValueError):
+++            return fallback
+++
+++    @staticmethod
+++    def _clamp_float(value: object, low: float, high: float, fallback: float) -> float:
+++        try:
+++            return max(low, min(high, float(value)))
+++        except (TypeError, ValueError):
+++            return fallback
+++
+++    def _restore_pal_defaults(self) -> None:
+++        self.saturation_var.set(PAL_DEFAULTS.saturation)
+++        self.notch_var.set(PAL_DEFAULTS.notch)
+++        self.sharpness_var.set(PAL_DEFAULTS.sharpness)
+++        self.contrast_var.set(PAL_DEFAULTS.contrast)
+++        self.brightness_var.set(PAL_DEFAULTS.brightness)
+++        self.status_var.set("PAL 3x 参数已恢复为默认值。")
+++        self._on_visual_settings_changed()
+++
+++    def _restore_ntsc_defaults(self) -> None:
+++        self.ntsc_saturation_var.set(NTSC_DEFAULTS.saturation)
+++        self.ntsc_contrast_var.set(NTSC_DEFAULTS.contrast)
+++        self.ntsc_brightness_var.set(NTSC_DEFAULTS.brightness)
+++        self.ntsc_sharpness_var.set(NTSC_DEFAULTS.sharpness)
+++        self.ntsc_bleed_var.set(NTSC_DEFAULTS.bleed)
+++        self.ntsc_fringing_var.set(NTSC_DEFAULTS.fringing)
+++        self.ntsc_artifacts_var.set(NTSC_DEFAULTS.artifacts)
+++        self.ntsc_hue_var.set(NTSC_DEFAULTS.hue)
+++        self.status_var.set("NTSC 2x 参数已恢复为默认值。")
+++        self._on_visual_settings_changed()
+++
+++    def _processing_preset_section(self) -> dict[str, object]:
+++        return {
+++            "filter_mode": self._filter_key(),
+++            "layout": self._layout_key(),
+++            "custom_width": int(self.custom_width_var.get()),
+++            "custom_height": int(self.custom_height_var.get()),
+++            "pal": {
+++                "saturation": int(self.saturation_var.get()),
+++                "notch": int(self.notch_var.get()),
+++                "sharpness": int(self.sharpness_var.get()),
+++                "contrast": int(self.contrast_var.get()),
+++                "brightness": int(self.brightness_var.get()),
+++            },
+++            "ntsc": {
+++                "saturation": int(self.ntsc_saturation_var.get()),
+++                "contrast": int(self.ntsc_contrast_var.get()),
+++                "brightness": int(self.ntsc_brightness_var.get()),
+++                "sharpness": int(self.ntsc_sharpness_var.get()),
+++                "bleed": int(self.ntsc_bleed_var.get()),
+++                "fringing": int(self.ntsc_fringing_var.get()),
+++                "artifacts": int(self.ntsc_artifacts_var.get()),
+++                "hue": int(self.ntsc_hue_var.get()),
+++            },
+++        }
+++
+++    def _video_preset_section(self) -> dict[str, object]:
+++        return {
+++            "encoder_key": self.encoder_label_to_key.get(self.video_encoder_var.get(), ""),
+++            "rate_control": self.rate_control_var.get(),
+++            "bitrate_mbps": float(self.bitrate_var.get()),
+++            "max_bitrate_mbps": float(self.max_bitrate_var.get()),
+++            "buffer_mbps": float(self.buffer_var.get()),
+++            "quality": int(self.quality_var.get()),
+++            "preset": self._preset_key(),
+++        }
+++
+++    def _audio_preset_section(self) -> dict[str, object]:
+++        return {
+++            "audio_choice": self._audio_key(),
+++            "audio_bitrate_kbps": int(self.audio_bitrate_var.get()),
+++        }
+++
+++    def _export_preset(self, kind: str) -> None:
+++        default_name = "nes_video_picture_preset" if kind == "image" else "nes_video_full_preset"
+++        path = filedialog.asksaveasfilename(
+++            title="导出画面预设" if kind == "image" else "导出完整预设",
+++            defaultextension=PRESET_EXTENSION,
+++            initialfile=default_name + PRESET_EXTENSION,
+++            filetypes=[("NES 视频后期处理器预设", "*.nesvpp.json"), ("JSON 文件", "*.json"), ("所有文件", "*.*")],
+++        )
+++        if not path:
+++            return
+++        try:
+++            payload = build_preset(
+++                kind=kind,
+++                processing=self._processing_preset_section(),
+++                video=self._video_preset_section() if kind == "full" else None,
+++                audio=self._audio_preset_section() if kind == "full" else None,
+++            )
+++            saved = save_preset(path, payload)
+++            description = "画面预设" if kind == "image" else "完整预设"
+++            self.status_var.set(f"已导出{description}：{saved.name}")
+++            self._log(f"已导出{description}：{saved}")
+++        except Exception as exc:
+++            messagebox.showerror("导出预设失败", str(exc))
+++
+++    def _import_preset(self) -> None:
+++        path = filedialog.askopenfilename(
+++            title="导入预设",
+++            filetypes=[("NES 视频后期处理器预设", "*.nesvpp.json *.json"), ("所有文件", "*.*")],
+++        )
+++        if not path:
+++            return
+++        try:
+++            preset = load_preset(path)
+++            notes = self._apply_preset(preset)
+++            kind = "画面预设" if preset["kind"] == "image" else "完整预设"
+++            suffix = "；".join(notes)
+++            self.status_var.set(f"已导入{kind}：{Path(path).name}" + (f"（{suffix}）" if suffix else ""))
+++            self._log(f"已导入{kind}：{path}" + (f"；{suffix}" if suffix else ""))
+++            self._refresh_dimensions()
+++            self._refresh_encoder_note()
+++            self._schedule_preview(force_decode=False, delay=0)
+++        except PresetFormatError as exc:
+++            messagebox.showerror("导入预设失败", str(exc))
+++        except Exception as exc:
+++            messagebox.showerror("导入预设失败", f"无法应用预设：{exc}")
+++
+++    def _apply_preset(self, preset: dict[str, object]) -> list[str]:
+++        notes: list[str] = []
+++        processing = mapping_section(preset, "processing")
+++        self._apply_processing_preset(processing, notes)
+++        if preset.get("kind") == "full":
+++            self._apply_video_preset(mapping_section(preset, "video_encoding"), notes)
+++            self._apply_audio_preset(mapping_section(preset, "audio_encoding"), notes)
+++        self._sync_custom_size_state()
+++        self._sync_audio_bitrate_state()
+++        return notes
+++
+++    def _apply_processing_preset(self, data: dict[str, object], notes: list[str]) -> None:
+++        filter_mode = data.get("filter_mode")
+++        if filter_mode in FILTERS:
+++            self.filter_display_var.set(FILTER_LABELS[str(filter_mode)])
+++        else:
+++            notes.append("滤镜模式不受支持，已保留当前值")
+++
+++        layout = data.get("layout")
+++        if layout in LAYOUTS:
+++            self.layout_display_var.set(LAYOUT_LABELS[str(layout)])
+++        else:
+++            notes.append("输出布局不受支持，已保留当前值")
+++
+++        self.custom_width_var.set(self._clamp_int(data.get("custom_width"), 1, 7680, self.custom_width_var.get()))
+++        self.custom_height_var.set(self._clamp_int(data.get("custom_height"), 1, 4320, self.custom_height_var.get()))
+++
+++        pal = data.get("pal")
+++        if isinstance(pal, dict):
+++            self.saturation_var.set(self._clamp_int(pal.get("saturation"), 0, 200, PAL_DEFAULTS.saturation))
+++            self.notch_var.set(self._clamp_int(pal.get("notch"), 0, 100, PAL_DEFAULTS.notch))
+++            self.sharpness_var.set(self._clamp_int(pal.get("sharpness"), -50, 50, PAL_DEFAULTS.sharpness))
+++            self.contrast_var.set(self._clamp_int(pal.get("contrast"), 0, 200, PAL_DEFAULTS.contrast))
+++            self.brightness_var.set(self._clamp_int(pal.get("brightness"), 0, 100, PAL_DEFAULTS.brightness))
+++        else:
+++            notes.append("PAL 参数缺失，已保留当前值")
+++
+++        ntsc = data.get("ntsc")
+++        if isinstance(ntsc, dict):
+++            self.ntsc_saturation_var.set(self._clamp_int(ntsc.get("saturation"), 0, 200, NTSC_DEFAULTS.saturation))
+++            self.ntsc_contrast_var.set(self._clamp_int(ntsc.get("contrast"), 0, 200, NTSC_DEFAULTS.contrast))
+++            self.ntsc_brightness_var.set(self._clamp_int(ntsc.get("brightness"), 0, 100, NTSC_DEFAULTS.brightness))
+++            self.ntsc_sharpness_var.set(self._clamp_int(ntsc.get("sharpness"), -100, 100, NTSC_DEFAULTS.sharpness))
+++            self.ntsc_bleed_var.set(self._clamp_int(ntsc.get("bleed"), 0, 200, NTSC_DEFAULTS.bleed))
+++            self.ntsc_fringing_var.set(self._clamp_int(ntsc.get("fringing"), 0, 200, NTSC_DEFAULTS.fringing))
+++            self.ntsc_artifacts_var.set(self._clamp_int(ntsc.get("artifacts"), 0, 200, NTSC_DEFAULTS.artifacts))
+++            self.ntsc_hue_var.set(self._clamp_int(ntsc.get("hue"), -180, 180, NTSC_DEFAULTS.hue))
+++        else:
+++            notes.append("NTSC 参数缺失，已保留当前值")
+++
+++    def _apply_video_preset(self, data: dict[str, object], notes: list[str]) -> None:
+++        encoder_key = data.get("encoder_key")
+++        if isinstance(encoder_key, str) and encoder_key:
+++            label = next((spec.label for spec in self.encoder_specs if spec.key == encoder_key), None)
+++            if label is None:
+++                notes.append(f"视频编码器 {encoder_key} 当前不可用，已保留当前选择")
+++            else:
+++                self.video_encoder_var.set(label)
+++        self.rate_control_var.set(data.get("rate_control") if data.get("rate_control") in RATE_CONTROLS else self.rate_control_var.get())
+++        self.bitrate_var.set(self._clamp_float(data.get("bitrate_mbps"), 0.1, 1000.0, self.bitrate_var.get()))
+++        self.max_bitrate_var.set(self._clamp_float(data.get("max_bitrate_mbps"), 0.1, 1000.0, self.max_bitrate_var.get()))
+++        self.buffer_var.set(self._clamp_float(data.get("buffer_mbps"), 0.1, 4000.0, self.buffer_var.get()))
+++        self.quality_var.set(self._clamp_int(data.get("quality"), 0, 255, self.quality_var.get()))
+++        preset_key = data.get("preset")
+++        if preset_key in PRESETS:
+++            self.preset_display_var.set(PRESET_LABELS[str(preset_key)])
+++
+++    def _apply_audio_preset(self, data: dict[str, object], notes: list[str]) -> None:
+++        audio_choice = data.get("audio_choice")
+++        if audio_choice in AUDIO_CHOICES:
+++            if self.available_audio_values and audio_choice not in self.available_audio_values:
+++                notes.append(f"音频编码 {audio_choice} 当前不可用，已保留当前选择")
+++            else:
+++                self.audio_display_var.set(AUDIO_LABELS[str(audio_choice)])
+++        self.audio_bitrate_var.set(self._clamp_int(data.get("audio_bitrate_kbps"), 32, 1024, self.audio_bitrate_var.get()))
+++
++     def _get_info(self) -> VideoInfo:
++         source = self.input_var.get().strip()
++         if not Path(source).is_file():
++diff -ruN NES_Video_PostProcessor_v0_5/app/presets.py NES_Video_PostProcessor_v0_5_1/app/presets.py
++--- NES_Video_PostProcessor_v0_5/app/presets.py	1970-01-01 00:00:00.000000000 +0000
+++++ NES_Video_PostProcessor_v0_5_1/app/presets.py	2026-06-27 11:46:54.974422363 +0000
++@@ -0,0 +1,84 @@
+++from __future__ import annotations
+++
+++"""Portable JSON preset files for NES Video Post Processor.
+++
+++Preset files deliberately contain processing and encoding settings only. They do
+++not store source/output paths, FFmpeg paths, or preview frame numbers, so a
+++preset can be safely shared between systems.
+++"""
+++
+++from datetime import datetime, timezone
+++import json
+++from pathlib import Path
+++from typing import Any, Mapping
+++
+++PRESET_SCHEMA_VERSION = 1
+++PRESET_APPLICATION = "NES Video Post Processor"
+++PRESET_EXTENSION = ".nesvpp.json"
+++
+++
+++class PresetFormatError(ValueError):
+++    """Raised when a preset file is not a supported NES VPP preset."""
+++
+++
+++def _require_mapping(value: Any, name: str) -> dict[str, Any]:
+++    if not isinstance(value, dict):
+++        raise PresetFormatError(f"{name} 必须是对象。")
+++    return value
+++
+++
+++def build_preset(*, kind: str, processing: Mapping[str, Any], video: Mapping[str, Any] | None = None,
+++                 audio: Mapping[str, Any] | None = None) -> dict[str, Any]:
+++    if kind not in {"image", "full"}:
+++        raise ValueError(f"Unsupported preset kind: {kind}")
+++    payload: dict[str, Any] = {
+++        "application": PRESET_APPLICATION,
+++        "schema_version": PRESET_SCHEMA_VERSION,
+++        "kind": kind,
+++        "created_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+++        "processing": dict(processing),
+++    }
+++    if kind == "full":
+++        payload["video_encoding"] = dict(video or {})
+++        payload["audio_encoding"] = dict(audio or {})
+++    return payload
+++
+++
+++def save_preset(path: str | Path, payload: Mapping[str, Any]) -> Path:
+++    output = Path(path)
+++    if output.suffix.lower() != ".json":
+++        output = output.with_suffix(PRESET_EXTENSION)
+++    output.parent.mkdir(parents=True, exist_ok=True)
+++    output.write_text(json.dumps(dict(payload), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+++    return output
+++
+++
+++def load_preset(path: str | Path) -> dict[str, Any]:
+++    source = Path(path)
+++    try:
+++        raw = json.loads(source.read_text(encoding="utf-8-sig"))
+++    except OSError as exc:
+++        raise PresetFormatError(f"无法读取预设文件：{exc}") from exc
+++    except json.JSONDecodeError as exc:
+++        raise PresetFormatError(f"预设文件不是有效 JSON：第 {exc.lineno} 行，第 {exc.colno} 列。") from exc
+++
+++    data = _require_mapping(raw, "根对象")
+++    if data.get("application") != PRESET_APPLICATION:
+++        raise PresetFormatError("这不是 NES 视频后期处理器的预设文件。")
+++    if data.get("schema_version") != PRESET_SCHEMA_VERSION:
+++        raise PresetFormatError(
+++            f"不支持的预设版本：{data.get('schema_version')!r}（当前支持 {PRESET_SCHEMA_VERSION}）。"
+++        )
+++    kind = data.get("kind")
+++    if kind not in {"image", "full"}:
+++        raise PresetFormatError("预设 kind 必须是 image 或 full。")
+++    _require_mapping(data.get("processing"), "processing")
+++    if kind == "full":
+++        _require_mapping(data.get("video_encoding"), "video_encoding")
+++        _require_mapping(data.get("audio_encoding"), "audio_encoding")
+++    return data
+++
+++
+++def mapping_section(data: Mapping[str, Any], name: str) -> dict[str, Any]:
+++    """Return a validated object section from an already loaded preset."""
+++    return _require_mapping(data.get(name), name)
++diff -ruN NES_Video_PostProcessor_v0_5/presets/PAL_3x_Default_1440x1080.nesvpp.json NES_Video_PostProcessor_v0_5_1/presets/PAL_3x_Default_1440x1080.nesvpp.json
++--- NES_Video_PostProcessor_v0_5/presets/PAL_3x_Default_1440x1080.nesvpp.json	1970-01-01 00:00:00.000000000 +0000
+++++ NES_Video_PostProcessor_v0_5_1/presets/PAL_3x_Default_1440x1080.nesvpp.json	2026-06-27 11:48:32.653173529 +0000
++@@ -0,0 +1,29 @@
+++{
+++  "application": "NES Video Post Processor",
+++  "schema_version": 1,
+++  "kind": "image",
+++  "created_utc": "2026-06-27T00:00:00+00:00",
+++  "processing": {
+++    "filter_mode": "PAL 3x (FCEUX-inspired)",
+++    "layout": "4:3 canvas (1440x1080)",
+++    "custom_width": 1440,
+++    "custom_height": 1080,
+++    "pal": {
+++      "saturation": 100,
+++      "notch": 100,
+++      "sharpness": 0,
+++      "contrast": 100,
+++      "brightness": 50
+++    },
+++    "ntsc": {
+++      "saturation": 100,
+++      "contrast": 100,
+++      "brightness": 50,
+++      "sharpness": 0,
+++      "bleed": 100,
+++      "fringing": 100,
+++      "artifacts": 100,
+++      "hue": 0
+++    }
+++  }
+++}
++diff -ruN NES_Video_PostProcessor_v0_5/presets/README.md NES_Video_PostProcessor_v0_5_1/presets/README.md
++--- NES_Video_PostProcessor_v0_5/presets/README.md	1970-01-01 00:00:00.000000000 +0000
+++++ NES_Video_PostProcessor_v0_5_1/presets/README.md	2026-06-27 11:48:32.647033604 +0000
++@@ -0,0 +1,14 @@
+++# 预设文件目录
+++
+++程序可以从“预设管理”导出和导入 `.nesvpp.json` 文件。
+++
+++- **画面预设**：滤镜类型、输出布局、自定义尺寸，以及 PAL 3x / NTSC 2x 的全部参数。
+++- **完整预设**：在画面预设基础上，额外保存视频编码器、码率控制、质量参数、速度预设、音频格式和 AAC 码率。
+++
+++预设文件不会包含源视频路径、输出路径、FFmpeg 路径或预览帧号，因此可以跨电脑共享。
+++
+++你可以把经常使用的预设放在这个目录，例如：
+++
+++- `PAL_3x_4x3_1440x1080.nesvpp.json`
+++- `NTSC_2x_16x9_1920x1080.nesvpp.json`
+++- `H264_NVENC_CQP_18.nesvpp.json`
++diff -ruN NES_Video_PostProcessor_v0_5/test_presets.py NES_Video_PostProcessor_v0_5_1/test_presets.py
++--- NES_Video_PostProcessor_v0_5/test_presets.py	1970-01-01 00:00:00.000000000 +0000
+++++ NES_Video_PostProcessor_v0_5_1/test_presets.py	2026-06-27 11:46:54.982301942 +0000
++@@ -0,0 +1,27 @@
+++from __future__ import annotations
+++
+++import tempfile
+++from pathlib import Path
+++
+++from app.presets import build_preset, load_preset, save_preset
+++
+++
+++def main() -> None:
+++    payload = build_preset(
+++        kind="full",
+++        processing={"filter_mode": "PAL 3x (FCEUX-inspired)", "pal": {"saturation": 100}},
+++        video={"encoder_key": "cpu_h264", "rate_control": "CRF", "quality": 18},
+++        audio={"audio_choice": "AAC", "audio_bitrate_kbps": 320},
+++    )
+++    with tempfile.TemporaryDirectory() as temp_dir:
+++        path = save_preset(Path(temp_dir) / "sample", payload)
+++        loaded = load_preset(path)
+++        assert loaded["kind"] == "full"
+++        assert loaded["processing"]["pal"]["saturation"] == 100
+++        assert loaded["video_encoding"]["encoder_key"] == "cpu_h264"
+++        assert loaded["audio_encoding"]["audio_bitrate_kbps"] == 320
+++    print("Preset IO smoke test passed.")
+++
+++
+++if __name__ == "__main__":
+++    main()

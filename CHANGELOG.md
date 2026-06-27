@@ -1,14 +1,50 @@
 # Changelog
 
-## v0.3
+## v0.5.1
 
-- Removed the separate Filtered preview pane; preview now shows Original and Final output only.
-- Added FFmpeg encoder discovery and video encoder selection for CPU, Intel QSV, AMD AMF, and NVIDIA NVENC.
-- Added H.264 / HEVC / AV1 choices where the selected FFmpeg build exposes an encoder.
-- Added CBR, VBR, CRF, and CQP controls with bitrate, max bitrate, buffer, quality/QP, and preset parameters.
-- Added AAC, FLAC 32-bit PCM, ALAC 32-bit PCM, and WavPack 32-bit PCM audio export choices.
-- Added explicit container checks for FLAC/WavPack MKV output.
+### 默认恢复
 
-## v0.2
+- PAL 3x 参数区新增“恢复 PAL 默认参数”。
+- NTSC 2x 参数区新增“恢复 NTSC 默认参数”。
+- 恢复默认后会立即触发实时预览刷新。
 
-- Added high-DPI-aware window, preview, PAL/NTSC output layouts, and 1152x1080 NES canvas preset.
+### 预设管理
+
+- 新增 `.nesvpp.json` 预设格式与“预设管理”卡片。
+- 支持导出/导入画面预设：滤镜、输出布局、自定义尺寸、PAL 参数、NTSC 参数。
+- 支持导出/导入完整预设：在画面预设基础上，保存视频编码和音频编码参数。
+- 导入预设后会自动同步控件、刷新输出尺寸、更新编码提示，并触发当前预览帧重渲染。
+- 预设不保存源视频、输出路径、FFmpeg 路径或预览帧号。
+- 导入的数值会按当前 UI 范围进行限制；当前机器不支持的硬件编码器/音频编码器不会强行选中，而是保留现有可用选择并给出提示。
+
+### 界面一致性
+
+- 修复滑条没有绑定 Tk 变量的问题，使预设导入和“恢复默认”后滑条位置会同步更新。
+
+## v0.5
+
+### 实时预览
+
+- 选择源视频并成功探测后，自动预览第 0 帧。
+- 预览帧号下方新增可拖动滑条；输入帧号、滚动 Spinbox 或拖动滑条都会自动刷新。
+- 新增 180 ms 防抖：连续拖动时只在停止操作后处理最后一个值。
+- 仅改 PAL/NTSC/布局参数时复用已解码 RGB 帧；只有改变帧号时才重新由 FFmpeg 解码。
+- 预览区保持为 Original / Final Output 两栏。
+
+### 画面参数与输出布局
+
+- PAL 3x 全部参数改为滑条：饱和度、陷波、锐度、对比度、亮度。
+- 新增 NTSC 2x 原型滑条：饱和度、对比度、亮度、锐度、Bleed、Fringing、Artifacts、Hue。
+- 删除“滤镜原生输出尺寸”和“滤镜宽度 + 纵向 3 倍”两个导出布局。
+- 新增最终输出预设：1234×1080（约 8:7）、1344×1080（7:6）、1440×1080（4:3）、1920×1080（16:9）。
+- 保留 768×720、1152×1080 和自定义 point/nearest 输出。
+
+### 音频
+
+- AAC 码率改为 32–1024 kbps 滑条，16 kbps 步进。
+- 明确标注：音频设置不影响图像预览。
+
+### 稳定性
+
+- 修复实时预览更新帧号范围时可能重复触发预览的循环问题。
+- 保留 v0.4.1 的 Windows/Tk 双栏最小宽度与高 DPI 适配修复。

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import numpy as np
 
 from .digitalprime import quantize_to_digital_prime
@@ -15,17 +16,40 @@ class PalSettings:
     brightness: int = 50
 
 
+@dataclass(frozen=True)
+class NtscSettings:
+    """User controls for the Digital Prime NTSC 2x visual prototype.
+
+    Values intentionally use familiar 0--200 / -100--100 ranges so the GUI can
+    expose them as sliders. A value of 100 normally means the v0.4 baseline.
+    """
+
+    saturation: int = 100
+    contrast: int = 100
+    brightness: int = 50
+    sharpness: int = 0
+    bleed: int = 100
+    fringing: int = 100
+    artifacts: int = 100
+    hue: int = 0
+
+
 FILTERS = (
     "Clean / no source filter",
     "PAL 3x (FCEUX-inspired)",
     "NTSC 2x (Digital Prime prototype)",
 )
 
+# Keep output layouts deliberately small and explicit. The first two v0.4
+# choices (native and filter-width+vertical-3x) were removed because the user
+# wants final publication-oriented canvases only.
 LAYOUTS = (
-    "Filter native output",
-    "Filter width + vertical 3x",
     "NES 3x canvas (768x720 from 256x240)",
     "NES 1080p canvas (1152x1080 from 256x240)",
+    "8:7 canvas (1234x1080)",
+    "7:6 canvas (1344x1080)",
+    "4:3 canvas (1440x1080)",
+    "16:9 canvas (1920x1080)",
     "Custom point-scaled canvas",
 )
 
@@ -61,9 +85,9 @@ def nearest_scale(frame: np.ndarray, factor: int) -> np.ndarray:
 def pal3x(frame: np.ndarray, settings: PalSettings = PalSettings()) -> np.ndarray:
     """FCEUX PAL 3x-inspired source-domain filter.
 
-    The original FCEUX implementation receives palette indices plus emphasis state;
-    decoded AVI frames contain only RGB. This is therefore visually close, not
-    bit-exact, while retaining its PAL phase / notch / edge-mix structure.
+    The original FCEUX implementation receives palette indices plus emphasis
+    state; decoded AVI frames contain only RGB. This remains visually close,
+    rather than bit-exact, while retaining PAL phase / notch / edge mixing.
     """
     _require_rgb(frame)
     src = frame.astype(np.float32)
@@ -136,8 +160,24 @@ def _resample_1d(values: np.ndarray, out_width: int, sample_offset: float = 0.0)
     return values[:, lo] * (1.0 - frac)[None, :] + values[:, hi] * frac[None, :]
 
 
-def ntsc2x_prototype(frame: np.ndarray) -> np.ndarray:
-    """Digital Prime NTSC 2x visual prototype with 602-pixel native width."""
+def _horizontal_blur(values: np.ndarray) -> np.ndarray:
+    """Small boundary-safe horizontal blur for luma/chroma controls."""
+    if values.shape[1] <= 1:
+        return values.copy()
+    out = (np.roll(values, 1, axis=1) + 2.0 * values + np.roll(values, -1, axis=1)) * 0.25
+    out[:, 0] = (values[:, 0] * 3.0 + values[:, 1]) * 0.25
+    out[:, -1] = (values[:, -1] * 3.0 + values[:, -2]) * 0.25
+    return out
+
+
+def ntsc2x_prototype(frame: np.ndarray, settings: NtscSettings = NtscSettings()) -> np.ndarray:
+    """Digital Prime NTSC 2x visual prototype with a 602-pixel native width.
+
+    This is an RGB-domain approximation, not a direct wrapper over FCEUX
+    ``nes_ntsc``. The controls map to visible analogue-style behaviours:
+    colour bleed, colour fringing, phase artifacts, hue, luma sharpness,
+    contrast, brightness, and saturation.
+    """
     _require_rgb(frame)
     base = quantize_to_digital_prime(frame).astype(np.float32)
     h, w, _ = base.shape
@@ -150,21 +190,45 @@ def ntsc2x_prototype(frame: np.ndarray) -> np.ndarray:
     u = -0.14713 * r - 0.28886 * g + 0.436 * b
     v = 0.615 * r - 0.51499 * g - 0.10001 * b
 
-    u_blur = (np.roll(u, 1, axis=1) + 2.0 * u + np.roll(u, -1, axis=1)) * 0.25
-    v_blur = (np.roll(v, 1, axis=1) + 2.0 * v + np.roll(v, -1, axis=1)) * 0.25
-    if w > 1:
-        u_blur[:, 0] = (u[:, 0] * 3.0 + u[:, 1]) * 0.25
-        u_blur[:, -1] = (u[:, -1] * 3.0 + u[:, -2]) * 0.25
-        v_blur[:, 0] = (v[:, 0] * 3.0 + v[:, 1]) * 0.25
-        v_blur[:, -1] = (v[:, -1] * 3.0 + v[:, -2]) * 0.25
+    # Hue rotates the chroma vector before modulation/demodulation.
+    hue = np.deg2rad(float(settings.hue))
+    c = np.float32(np.cos(hue))
+    s = np.float32(np.sin(hue))
+    u, v = u * c - v * s, u * s + v * c
 
+    sat = np.clip(float(settings.saturation) / 100.0, 0.0, 2.0)
+    u *= sat
+    v *= sat
+
+    luma_blur = _horizontal_blur(y_luma)
+    sharpness = np.clip(float(settings.sharpness) / 100.0, -1.0, 1.0)
+    y_luma = y_luma + sharpness * (y_luma - luma_blur)
+    y_luma = y_luma * (float(settings.contrast) / 100.0) + float(settings.brightness - 50)
+
+    # Bleed controls how much chroma is spread horizontally.
+    u_blur = _horizontal_blur(u)
+    v_blur = _horizontal_blur(v)
+    bleed = np.clip(float(settings.bleed) / 100.0, 0.0, 2.0)
+    if bleed <= 1.0:
+        u_filtered = u * (1.0 - bleed) + u_blur * bleed
+        v_filtered = v * (1.0 - bleed) + v_blur * bleed
+    else:
+        # Above 100, apply one extra blur blend rather than clipping the effect.
+        u_blur2 = _horizontal_blur(u_blur)
+        v_blur2 = _horizontal_blur(v_blur)
+        extra = bleed - 1.0
+        u_filtered = u_blur * (1.0 - extra) + u_blur2 * extra
+        v_filtered = v_blur * (1.0 - extra) + v_blur2 * extra
+
+    fringing = np.clip(float(settings.fringing) / 100.0, 0.0, 2.0)
     y_out = _resample_1d(y_luma, out_w)
-    u_out = _resample_1d(u_blur, out_w, sample_offset=0.30)
-    v_out = _resample_1d(v_blur, out_w, sample_offset=0.65)
+    u_out = _resample_1d(u_filtered, out_w, sample_offset=0.30 * fringing)
+    v_out = _resample_1d(v_filtered, out_w, sample_offset=0.65 * fringing)
 
+    artifacts = np.clip(float(settings.artifacts) / 100.0, 0.0, 2.0)
     phase = np.cos((np.arange(out_w, dtype=np.float32)[None, :] % 4.0) * (np.pi / 2.0))
-    u_out = u_out + phase * 1.2
-    v_out = v_out - phase * 0.8
+    u_out = u_out + phase * (1.2 * artifacts)
+    v_out = v_out - phase * (0.8 * artifacts)
 
     out = np.stack((
         y_out + 1.13983 * v_out,
@@ -174,13 +238,18 @@ def ntsc2x_prototype(frame: np.ndarray) -> np.ndarray:
     return np.clip(out + 0.5, 0.0, 255.0).astype(np.uint8)
 
 
-def apply_filter(frame: np.ndarray, mode: str, pal_settings: PalSettings) -> np.ndarray:
+def apply_filter(
+    frame: np.ndarray,
+    mode: str,
+    pal_settings: PalSettings,
+    ntsc_settings: NtscSettings,
+) -> np.ndarray:
     if mode == FILTERS[0]:
         return frame.copy()
     if mode == FILTERS[1]:
         return pal3x(frame, pal_settings)
     if mode == FILTERS[2]:
-        return ntsc2x_prototype(frame)
+        return ntsc2x_prototype(frame, ntsc_settings)
     raise ValueError(f"Unsupported filter mode: {mode}")
 
 
@@ -194,17 +263,22 @@ def resolve_layout(
     custom_width: int = 0,
     custom_height: int = 0,
 ) -> tuple[int, int]:
-    """Resolve the display-domain output size after the source filter has run."""
+    """Resolve the final publication canvas after the source filter has run."""
+    del filtered_width, filtered_height  # Layouts intentionally target final canvases.
     if layout == LAYOUTS[0]:
-        return filtered_width, filtered_height
-    if layout == LAYOUTS[1]:
-        return filtered_width, filtered_height * 3
-    if layout == LAYOUTS[2]:
         return source_width * 3, source_height * 3
-    if layout == LAYOUTS[3]:
-        # NES 256x240 maps to 1152x1080 (4.5x point scaling).
+    if layout == LAYOUTS[1]:
+        # 256x240 -> 1152x1080 (4.5x point / nearest mapping).
         return int(round(source_width * 4.5)), int(round(source_height * 4.5))
+    if layout == LAYOUTS[2]:
+        return 1234, 1080
+    if layout == LAYOUTS[3]:
+        return 1344, 1080
     if layout == LAYOUTS[4]:
+        return 1440, 1080
+    if layout == LAYOUTS[5]:
+        return 1920, 1080
+    if layout == LAYOUTS[6]:
         if custom_width < 1 or custom_height < 1:
             raise ValueError("Custom output width and height must both be positive.")
         return custom_width, custom_height
@@ -216,13 +290,14 @@ def render_pipeline(
     *,
     filter_mode: str,
     pal_settings: PalSettings,
+    ntsc_settings: NtscSettings,
     layout: str,
     custom_width: int = 0,
     custom_height: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return (filtered_frame, final_frame)."""
+    """Return ``(filtered_frame, final_frame)`` for preview/export."""
     _require_rgb(frame)
-    filtered = apply_filter(frame, filter_mode, pal_settings)
+    filtered = apply_filter(frame, filter_mode, pal_settings, ntsc_settings)
     out_w, out_h = resolve_layout(
         source_width=frame.shape[1],
         source_height=frame.shape[0],
